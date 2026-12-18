@@ -200,7 +200,7 @@ pytest tests/performance/test_memory.py
 ```bash
 git clone https://github.com/ton-org/curiosity-driven-ai.git
 cd curiosity-driven-ai
-python3.10 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```

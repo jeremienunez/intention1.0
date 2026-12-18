@@ -334,7 +334,7 @@ Il consigne chaque « état → intention → décision LIMEN → action → ré
 
 ## Technologies & Dépendances
 
-- **Langage :** Python 3.10+  
+- **Langage :** Python 3.11.5+  
 - **Modélisation & RL :** PyTorch, Stable‑Baselines3, Transformers  
 - **Diffusion RL :** implémentation custom diffu-GRPO  
 - **Planification :** MCTS, custom MCTransformer  
@@ -355,7 +355,7 @@ git clone https://github.com/genialo555/intention1.0.git
 cd intention1.0
 
 # Environnement virtuel
-python3.10 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 
 # Installer les dépendances

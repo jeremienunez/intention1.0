@@ -83,7 +83,12 @@ class MetaLimenCore(nn.Module):
         # Separation: penalize if diff-class similarity above sep_margin
         diff_class = ~same_class
         sep_diff = sim_matrix[diff_class] - sep_margin
-        separation_loss = torch.clamp(sep_diff, min=0).mean()
+        # a batch can hold a single domain: nothing to separate then
+        separation_loss = (
+            torch.clamp(sep_diff, min=0).mean()
+            if diff_class.any()
+            else sim_matrix.new_zeros(())
+        )
 
         # Regularization: keep norms small
         reg = (reps.norm(p=2, dim=-1) ** 2).mean()

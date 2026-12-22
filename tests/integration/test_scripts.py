@@ -171,3 +171,62 @@ def test_infer_with_meta_limen(tiny_model, config_file, tmp_path):
         stdin="What is a cell?\n",
     )
     assert "Question: What is a cell?" in printed
+
+
+def test_four_domains_from_corpus_to_criteria(tmp_path):
+    """The commands of docs/modules/00_meta_limen.md, one after the other."""
+    config = ROOT / "configs" / "meta_limen_4_domains.yaml"
+    corpus = ROOT / "data" / "conceptual_corpus"
+    run(
+        tmp_path,
+        "train_meta_limen",
+        "--config",
+        config,
+        "--conceptual_data",
+        corpus,
+        "--output",
+        "models/meta_limen",
+    )
+    run(
+        tmp_path,
+        "prepare_conceptual_data",
+        "--config",
+        config,
+        "--output_dir",
+        "intentions",
+    )
+    printed = run(
+        tmp_path,
+        "evaluate_meta_limen",
+        "--config",
+        config,
+        "--conceptual_data",
+        corpus,
+        "--seeds",
+        1,
+        "--output",
+        "reports/criteria.json",
+    )
+
+    lines = (tmp_path / "intentions" / "concepts.jsonl").read_text()
+    intentions = [json.loads(line) for line in lines.splitlines()]
+    domains = ["physics", "biology", "economics", "psychology"]
+    assert [i["domain"] for i in intentions] == domains
+    for intention in intentions:
+        assert len(intention["learning_objectives"]) >= 3
+        priorities = intention["curriculum_priorities"].values()
+        assert sum(priorities) == pytest.approx(1)
+
+    report = json.loads((tmp_path / "reports" / "criteria.json").read_text())
+    summary, saved = report["summary"], report["saved_space"]
+    # The verdict must follow from the measures; it is not required to be
+    # "met", see the measured values in the documentation.
+    worst = min(report["runs"][0]["intentions"]["space"].values())
+    assert summary["min_intention_distance"] == worst
+    assert summary["criterion_met"] == (worst > 0.7)
+    assert f"Criterion met on {int(worst > 0.7)}/1 seeds" in printed
+    # What the space is for: domains farther apart than with words alone
+    assert len(saved["space"]) == 6
+    assert min(saved["space"].values()) > min(saved["words"].values())
+    space, words = summary["space"], summary["words"]
+    assert space["separated_pairs"]["mean"] > words["separated_pairs"]["mean"]

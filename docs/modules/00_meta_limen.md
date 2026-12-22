@@ -26,367 +26,126 @@ MetaLIMEN est le **premier module** qui s'exécute, définissant les intentions 
 
 ### Composants principaux
 
-| Composant | Fonction |
-|-----------|----------|
-| **Simple Embedder** | Embeddings basiques (Word2Vec) pour concepts simples |
-| **Meta-Intention Space** | Espace vectoriel pour intentions de haut niveau |
-| **Domain Mapper** | Mapping domaines → intentions d'apprentissage |
-| **Priority Calculator** | Calcul priorités d'apprentissage par domaine |
-| **Curriculum Generator** | Génération curriculum pour SFT guidé |
+| Composant | Fonction | Code |
+|-----------|----------|------|
+| **Simple Embedder** | Vecteur d'un texte : moyenne de ses mots (Word2Vec, GloVe) | `SimpleWordEmbedder` |
+| **DeepSeek Embedder** | Variante avec un modèle de langue local (Qwen2.5-Math-7B) | `DeepSeekEmbedder` |
+| **Word2Vec** | Apprend les vecteurs de mots sur le corpus conceptuel, sur CPU | `word2vec.py` |
+| **Meta-Intention Space** | Position unitaire de chaque intention, en 64 dimensions | `MetaIntentionSpace` |
+| **MetaLimenCore** | Petit réseau qui rassemble chaque domaine et écarte les autres | `core.py`, `training.py` |
+| **Curriculum Generator** | Critères de filtrage et étapes pour le SFT guidé | `SimpleCurriculumGenerator` |
+| **Mesures** | Distances, cohérence, domaine le plus proche | `metrics.py` |
 
-### Architecture simple
+Tout se trouve dans `modules/meta_limen/`.
 
-```python
-class MetaLIMEN:
-    """
-    MetaLIMEN pour intentions pré-linguistiques
-    Utilise des embeddings simples, pas de compréhension complexe
-    """
-    def __init__(self):
-        # Embeddings simples (Word2Vec, GloVe)
-        self.simple_embedder = SimpleWordEmbedder()
-        
-        # Espace méta-intentionnel
-        self.meta_intention_space = MetaIntentionSpace(dim=64)
-        
-        # Mapping domaines → intentions
-        self.domain_mapper = DomainIntentionMapper()
-        
-        # Générateur curriculum
-        self.curriculum_generator = SimpleCurriculumGenerator()
-        
-    def define_learning_intentions(self, domain_descriptions):
-        """
-        Définit des intentions d'apprentissage simples pour chaque domaine
-        """
-        meta_intentions = []
-        
-        for domain in domain_descriptions:
-            # Embedding simple du domaine
-            domain_embedding = self.simple_embedder.embed(domain)
-            
-            # Positionnement dans l'espace méta-intentionnel
-            meta_position = self.meta_intention_space.locate(domain_embedding)
-            
-            # Création méta-intention
-            meta_intention = {
-                'domain': domain,
-                'embedding': domain_embedding,
-                'meta_position': meta_position,
-                'learning_priority': self.calculate_priority(meta_position),
-                'curriculum_weight': self.calculate_curriculum_weight(domain)
-            }
-            
-            meta_intentions.append(meta_intention)
-        
-        return meta_intentions
-```
+### D'un texte à une position
+
+1. `tokenize` garde les mots porteurs de sens (« the », « of »… sont écartés).
+2. L'embedder fait la moyenne des vecteurs de ces mots, `DomainIntentionMapper` la ramène à une longueur de 1.
+3. `MetaIntentionSpace` donne la position dans l'espace méta-intentionnel.
+
+L'espace a deux états :
+
+- **entraîné** : `meta_space_checkpoint` désigne un fichier écrit par `scripts/train_meta_limen.py` ;
+- **non entraîné** : une projection aléatoire fixe (`initialization: random_normal`). Elle conserve à peu près les ressemblances de départ et ne sépare rien.
+
+Si la description d'un domaine ne contient aucun mot connu, MetaLIMEN s'arrête avec une erreur au lieu de renvoyer un vecteur nul.
 
 ## Configuration
 
-```yaml
-# === Architecture simple ===
-embedding_dim: 64                # Dimension embeddings simples
-meta_space_dim: 64              # Dimension espace méta-intentionnel
-simple_embedder: "word2vec"     # Type embeddings simples
+| Fichier | Domaines | Embedder | Demande |
+|---|---|---|---|
+| `configs/meta_limen_4_domains.yaml` | physics, biology, economics, psychology | Word2Vec appris sur le corpus | un CPU |
+| `configs/meta_limen_config.yaml` | les six domaines spécialisés | Qwen2.5-Math-7B | le modèle téléchargé par `scripts/download_base_model.py` |
 
-# === Domaines cibles ===
-target_domains:
-  - name: "quantum_computing"
-    description: "design and analysis of algorithms on quantum machines"
-    priority: 0.85
-    curriculum_weight: 0.25
-  - name: "synthetic_biology"
-    description: "engineering biological systems for novel functions"
-    priority: 0.75
-    curriculum_weight: 0.15
-  - name: "behavioral_economics"
-    description: "psychological influences on economic decision-making"
-    priority: 0.7
-    curriculum_weight: 0.15
-  - name: "cognitive_neuroscience"
-    description: "neural mechanisms underlying cognition and behavior"
-    priority: 0.8
-    curriculum_weight: 0.2
-  - name: "climate_modeling"
-    description: "simulation and prediction of Earth's climate systems"
-    priority: 0.65
-    curriculum_weight: 0.1
-  - name: "complex_adaptive_systems"
-    description: "dynamics of systems with multiple interacting agents"
-    priority: 0.6
-    curriculum_weight: 0.15
+Chaque domaine a un nom, une description, une priorité et un poids. `learning_objectives`, `curriculum_priorities` et `keywords` sont facultatifs : sans eux, MetaLIMEN prend les mots de la description et le poids du domaine.
 
-# === Curriculum génération ===
-curriculum_generation:
-  data_filtering: true           # Filtrage données selon intentions
-  priority_weighting: true      # Pondération selon priorités
-  progression_mapping: true     # Mapping progression apprentissage
-
-# === Méta-apprentissage ===
-meta_learning:
-  intention_evolution: false    # Pas d'évolution complexe (trop tôt)
-  simple_adaptation: true       # Adaptation simple basée usage
-  feedback_integration: false   # Pas de feedback complexe
-```
+`pretrained_embeddings` accepte aussi un fichier Word2Vec ou GloVe au format texte.
 
 ## Pipeline d'entraînement
 
-### 1. Préparation corpus conceptuels
-```bash
-python scripts/prepare_conceptual_data.py \
-  --domains "physics,biology,economics,psychology" \
-  --output data/conceptual_corpus/ \
-  --simple_embeddings word2vec
-```
+### 1. Corpus conceptuel
 
-### 2. Entraînement MetaLIMEN
+`data/conceptual_corpus/` contient un fichier par domaine et une phrase par ligne : 40 phrases en anglais pour chacun des quatre domaines. Elles ont été écrites pour ce Sprint 1 ; elles ne viennent d'aucun jeu de données publié.
+
+### 2. Entraînement
 ```bash
 python scripts/train_meta_limen.py \
-  --config configs/meta_limen_config.yaml \
-  --conceptual_data data/conceptual_corpus/ \
-  --output models/meta_limen/
+  --config configs/meta_limen_4_domains.yaml \
+  --conceptual_data data/conceptual_corpus \
+  --output models/meta_limen
 ```
+Quelques secondes sur CPU. Le dossier reçoit `word_vectors.txt`, `meta_limen_core.pt` et `training_history.json`.
 
-### 3. Génération intentions pour SFT
+### 3. Intentions
 ```bash
-python scripts/generate_sft_intentions.py \
-  --meta_limen_checkpoint models/meta_limen/latest.pt \
-  --output models/meta_limen/intentions.pt
+python scripts/prepare_conceptual_data.py \
+  --config configs/meta_limen_4_domains.yaml \
+  --output_dir data/processed/intentions
 ```
+`concepts.jsonl` contient une intention par ligne. Depuis Python :
 
-## Fonctionnement détaillé
-
-### 1. Définition intentions par domaine
 ```python
-def define_domain_intentions(self, domain_descriptions):
-    """
-    Définit les intentions d'apprentissage pour chaque domaine
-    """
-    intentions = {}
-    
-    for domain, description in domain_descriptions.items():
-        # Embedding simple description domaine
-        domain_vector = self.simple_embedder.embed(description)
-        
-        # Positionnement dans espace méta-intentionnel
-        meta_position = self.meta_intention_space.map_domain_to_intention(
-            domain_vector
-        )
-        
-        # Création intention structurée
-        intention = {
-            'domain': domain,
-            'description': description,
-            'vector': domain_vector,
-            'meta_position': meta_position,
-            'learning_objectives': self.extract_learning_objectives(description),
-            'curriculum_priorities': self.calculate_curriculum_priorities(domain)
-        }
-        
-        intentions[domain] = intention
-    
-    return intentions
+from modules.meta_limen.meta_limen import MetaLIMEN
+
+limen = MetaLIMEN("configs/meta_limen_4_domains.yaml")
+intentions = limen.define_learning_intentions()
+curriculum = limen.generate_sft_curriculum(intentions)
 ```
 
-### 2. Génération curriculum SFT
-```python
-def generate_sft_curriculum(self, meta_intentions):
-    """
-    Génère un curriculum pour SFT basé sur les méta-intentions
-    """
-    curriculum = {
-        'data_filtering_criteria': {},
-        'priority_weights': {},
-        'progression_stages': []
-    }
-    
-    for domain, intention in meta_intentions.items():
-        # Critères filtrage données
-        curriculum['data_filtering_criteria'][domain] = \
-            self.create_data_filter_criteria(intention)
-        
-        # Poids priorités apprentissage
-        curriculum['priority_weights'][domain] = intention['curriculum_priorities']
-        
-        # Étapes progression
-        progression = self.create_progression_stages(intention)
-        curriculum['progression_stages'].extend(progression)
-    
-    return curriculum
+### 4. Mesure des critères
+```bash
+python scripts/evaluate_meta_limen.py --output models/meta_limen/criteria.json
 ```
 
-### 3. Interface avec SFT guidé
-```python
-def provide_sft_guidance(self, training_data, meta_intentions):
-    """
-    Fournit guidance pour SFT basée sur méta-intentions
-    """
-    guidance = {
-        'filtered_data': {},
-        'loss_weights': {},
-        'curriculum_schedule': []
-    }
-    
-    # Filtrage données par domaine d'intention
-    for domain, intention in meta_intentions.items():
-        domain_data = self.filter_data_by_intention(training_data, intention)
-        guidance['filtered_data'][domain] = domain_data
-        
-        # Poids loss selon priorité intention
-        guidance['loss_weights'][domain] = intention['learning_priority']
-    
-    # Programmation curriculum
-    guidance['curriculum_schedule'] = self.create_curriculum_schedule(
-        meta_intentions
-    )
-    
-    return guidance
-```
+## Mesures du Sprint 1
 
-## Métriques de performance
+### Protocole
 
-### Métriques méta-intentionnelles
-- **Intention Coherence** : Cohérence des intentions définies (cosine similarity > 0.7 entre domaines différents)
-- **Coverage Completeness** : Couverture complète domaines cibles (4/4 domaines)
-- **Priority Consistency** : Consistance des priorités définies
-- **Embedding Quality** : Qualité embeddings simples (voisins cohérents)
+Pour chacune des cinq graines (42 à 46), 20 % des phrases de chaque domaine sont mises de côté. Les vecteurs de mots et l'espace sont appris sur le reste. On mesure ensuite :
 
-### Métriques curriculum
-- **Filtering Effectiveness** : Efficacité filtrage données (% données alignées)
-- **Weight Optimization** : Optimisation poids apprentissage
-- **Progression Logic** : Logique progression curriculum
-- **SFT Guidance Impact** : Impact guidance sur performance SFT
+- les **intentions** : une position par domaine, calculée sur sa description, qui ne fait pas partie du corpus ;
+- les **phrases mises de côté** : 32 par graine.
 
-### Métriques simplicité
-- **Computational Efficiency** : Efficacité computationnelle (< 1 min training)
-- **Memory Usage** : Usage mémoire minimal (< 1GB)
-- **Interpretation Clarity** : Clarté interprétation intentions
-- **Bootstrap Success** : Succès résolution paradoxe bootstrap
+Les mêmes mesures avant l'espace (« mots seuls ») montrent ce qu'il apporte.
 
-## Exemples d'intentions générées
+### Résultats
 
-### Physique
-```python
-physics_intention = {
-    'domain': 'physics',
-    'description': 'mathematical physics concepts reasoning',
-    'meta_position': [0.8, 0.6, 0.9, 0.7],  # Vecteur 64D simplifié
-    'learning_objectives': [
-        'mathematical_reasoning',
-        'physical_intuition', 
-        'quantitative_analysis',
-        'formula_manipulation'
-    ],
-    'curriculum_priorities': {
-        'mathematics': 0.4,
-        'physics_concepts': 0.3,
-        'problem_solving': 0.3
-    },
-    'data_filter_criteria': {
-        'keywords': ['physics', 'mathematical', 'equation', 'formula'],
-        'complexity_level': 'intermediate',
-        'reasoning_type': 'quantitative'
-    }
-}
-```
+Critère de la roadmap : distance cosinus > 0,7 entre domaines différents.
 
-### Biologie
-```python
-biology_intention = {
-    'domain': 'biology',
-    'description': 'biological systems understanding',
-    'meta_position': [0.6, 0.8, 0.5, 0.9],
-    'learning_objectives': [
-        'systems_thinking',
-        'biological_processes',
-        'life_sciences_reasoning',
-        'classification_skills'
-    ],
-    'curriculum_priorities': {
-        'biological_concepts': 0.5,
-        'systems_analysis': 0.3,
-        'classification': 0.2
-    },
-    'data_filter_criteria': {
-        'keywords': ['biology', 'organism', 'cell', 'evolution'],
-        'complexity_level': 'intermediate',
-        'reasoning_type': 'systemic'
-    }
-}
-```
+| Graine | Paire la plus proche | Distance | Mots seuls |
+|---|---|---|---|
+| 42 | economics / psychology | 0,981 | 0,313 |
+| 43 | economics / psychology | **0,488** | 0,278 |
+| 44 | physics / biology | 0,759 | 0,273 |
+| 45 | economics / psychology | 0,881 | 0,276 |
+| 46 | physics / biology | 0,952 | 0,305 |
 
-## Validation
+**Le critère est atteint sur 4 graines sur 5, donc pas de façon fiable.** L'espace entraîné sur tout le corpus par la commande de l'étape 2 l'atteint : sa paire la plus proche, physics / biology, est à 0,743.
 
-### Tests de cohérence intentionnelle
-```python
-def test_intention_coherence(meta_intentions):
-    """
-    Test cohérence des intentions générées
-    """
-    # Distances entre domaines différents
-    for domain1, intention1 in meta_intentions.items():
-        for domain2, intention2 in meta_intentions.items():
-            if domain1 != domain2:
-                distance = cosine_distance(
-                    intention1['meta_position'],
-                    intention2['meta_position']
-                )
-                assert distance > 0.3  # Domaines différents bien séparés
-    
-    # Cohérence interne chaque domaine
-    for domain, intention in meta_intentions.items():
-        assert len(intention['learning_objectives']) >= 3
-        assert sum(intention['curriculum_priorities'].values()) == 1.0
-```
+| Phrases jamais vues, moyenne [pire graine] | Espace | Mots seuls |
+|---|---|---|
+| Distance minimale entre centres de domaines | 0,479 [0,271] | 0,115 [0,061] |
+| Paires de phrases à plus de 0,7 | 77 % [72 %] | 20 % [10 %] |
+| Cohérence dans un domaine (similarité) | 0,492 [0,419] | 0,455 [0,382] |
+| Phrases les plus proches de leur domaine | 74 % [63 %] | 64 % [56 %] |
 
-### Tests de guidance SFT
-```python
-def test_sft_guidance_effectiveness(guidance, test_data):
-    """
-    Test efficacité guidance pour SFT
-    """
-    # Vérification filtrage données
-    for domain, filtered_data in guidance['filtered_data'].items():
-        # Données filtrées pertinentes au domaine
-        relevance_score = compute_domain_relevance(filtered_data, domain)
-        assert relevance_score > 0.8
-    
-    # Vérification équilibre poids
-    total_weight = sum(guidance['loss_weights'].values())
-    assert abs(total_weight - 1.0) < 0.1
-```
+L'espace écarte nettement les domaines, mais généralise moyennement : sur des phrases nouvelles, les centres de domaines restent sous 0,7 et une phrase sur quatre se place plus près d'un autre domaine. Le corpus est petit : 59 à 64 % des mots des phrases mises de côté n'apparaissent pas dans les 128 phrases d'apprentissage, et 1 à 5 phrases sur 32 n'ont aucun mot connu.
+
+Ces nombres sont identiques d'un lancement à l'autre, quel que soit le nombre de threads. Un autre processeur ou une autre version de PyTorch peut les décaler légèrement.
+
+### Limites connues
+
+- La régularisation (`regularization_weight`) n'a aucun effet : elle porte sur des vecteurs déjà ramenés à une longueur de 1 et vaut toujours 1.
+- `configs/meta_limen_config.yaml` annonce d'autres cibles (`intention_coherence: 0.8`, `domain_separation: 0.3`). Seul le critère de la roadmap est vérifié ici.
+- `output/meta_limen_core/meta_limen_core.pt` a été entraîné sur des vecteurs Qwen non normalisés. MetaLIMEN normalise ses vecteurs : il faut le réentraîner avant de l'indiquer dans `meta_space_checkpoint`.
 
 ## Intégration avec SFT
 
-### Interface MetaLIMEN → SFT
-```python
-class MetaLIMENToSFTInterface:
-    """
-    Interface entre MetaLIMEN et SFT guidé
-    """
-    def __init__(self, meta_limen_checkpoint):
-        self.meta_limen = load_meta_limen(meta_limen_checkpoint)
-        
-    def prepare_intentional_sft_data(self, raw_training_data):
-        """
-        Prépare données SFT selon intentions MetaLIMEN
-        """
-        meta_intentions = self.meta_limen.get_current_intentions()
-        
-        # Filtrage et pondération selon intentions
-        prepared_data = self.meta_limen.provide_sft_guidance(
-            raw_training_data, meta_intentions
-        )
-        
-        return prepared_data
-        
-    def get_curriculum_schedule(self):
-        """
-        Obtient programmation curriculum selon intentions
-        """
-        return self.meta_limen.get_curriculum_schedule()
-```
+`provide_sft_guidance` et `scripts/train_intentional_sft.py` utilisent les intentions, mais le filtrage des données est encore grossier et relève du Sprint 2 :
+
+- `provide_sft_guidance` renvoie toutes les données pour chaque domaine ;
+- avec la configuration par défaut, les mots-clés comprennent « of », « and » ou « on » : chaque domaine retient 120 à 142 des 142 exemples de `data/prompts.jsonl`, et un même exemple est gardé une fois par domaine.
 
 ## Limitations et scope
 
@@ -406,7 +165,8 @@ class MetaLIMENToSFTInterface:
 
 - [x] **v1.0** : Définition intentions simples par domaine
 - [x] **v1.1** : Génération curriculum SFT basique
-- [ ] **v2.0** : Optimisation embeddings simples
+- [x] **v2.0** : Embeddings simples appris sur le corpus conceptuel (Word2Vec)
 - [ ] **v2.1** : Affinement filtrage données
+- [ ] **v2.2** : Distance > 0,7 sur toutes les graines (corpus plus large ou vecteurs GloVe préentraînés)
 - [ ] **v3.0** : Adaptation légère basée sur feedback SFT
-- [ ] **v3.1** : Extension à nouveaux domaines 
+- [ ] **v3.1** : Extension à nouveaux domaines

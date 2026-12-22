@@ -19,6 +19,7 @@ results/
 
 # Python caches
 .pytest_cache/
+.coverage
 __pycache__/
 
 # Model weights and HF artifacts

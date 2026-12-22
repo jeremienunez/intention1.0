@@ -1,0 +1,40 @@
+Force equals mass times acceleration in classical mechanics.
+A falling body gains speed because gravity pulls it toward the ground.
+Energy is conserved when a pendulum swings without friction.
+Light behaves both as a wave and as a stream of photons.
+The momentum of an isolated system stays constant during a collision.
+Electric current flows through a conductor when a voltage is applied.
+A magnetic field exerts a force on a moving electric charge.
+Heat flows from the hotter body to the colder one.
+Entropy of an isolated system never decreases over time.
+Special relativity links mass and energy through the speed of light.
+The wavelength of a photon is inversely related to its energy.
+Quantum mechanics describes the state of a particle with a wave function.
+An electron can tunnel through a barrier it could not climb.
+Friction turns kinetic energy into heat.
+Pressure in a gas rises when its temperature increases at constant volume.
+Planets orbit the sun under the pull of gravity.
+Sound is a pressure wave that needs matter to travel.
+A lens bends light and forms an image at its focal point.
+Nuclear fusion releases energy by joining light nuclei.
+The uncertainty principle limits how precisely position and momentum are known.
+Torque makes a rigid body rotate around its axis.
+Superconductors carry electric current without resistance at low temperature.
+Interference patterns appear when two coherent waves overlap.
+A spring stores potential energy when it is compressed.
+Black holes curve spacetime so strongly that light cannot escape.
+Atoms emit light at precise frequencies when electrons change level.
+The equations of motion predict the trajectory of a projectile.
+Maxwell equations unify electricity, magnetism and light.
+Thermal motion of molecules explains the diffusion of a gas.
+Radioactive decay follows an exponential law with a fixed half life.
+The buoyant force on a floating object equals the weight of displaced water.
+Physicists build mathematical models to describe matter and motion.
+A capacitor stores electric charge between two plates.
+Acceleration is the rate at which velocity changes.
+Particle accelerators smash protons together at nearly the speed of light.
+Angular momentum explains why a spinning skater turns faster with folded arms.
+The mass of a nucleus is smaller than the sum of its protons and neutrons.
+Refraction changes the direction of light entering water.
+Resonance amplifies the oscillation of a system at its natural frequency.
+Gravitational waves are ripples of spacetime produced by merging black holes.

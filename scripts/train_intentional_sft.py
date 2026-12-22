@@ -186,7 +186,12 @@ def main():
         tokenizer.pad_token = tokenizer.eos_token
     # Load model: 8-bit quantization if enabled in SFT config
     bnb_config = None
-    if sft_cfg.get("load_in_8bit", False):
+    load_8bit = sft_cfg.get("load_in_8bit", False)
+    if load_8bit and not torch.cuda.is_available():
+        # same rule as train_sft.py: a quantized model needs a GPU to train
+        logging.warning("No CUDA detected, disabling 8-bit quantization.")
+        load_8bit = False
+    if load_8bit:
         try:
             bnb_config = BitsAndBytesConfig(load_in_8bit=True)
             model = AutoModelForCausalLM.from_pretrained(
@@ -215,7 +220,7 @@ def main():
             device_map="auto",
         )
         if torch.cuda.is_available() and sft_cfg.get("fp16", False):
-            load_kwargs["torch_dtype"] = torch.float16
+            load_kwargs["dtype"] = torch.float16
         model = AutoModelForCausalLM.from_pretrained(
             model_source, **load_kwargs
         )
@@ -301,19 +306,20 @@ def main():
         tokenizer=tokenizer, mlm=False
     )
 
+    # Transformers 5 reads the TensorBoard directory from the environment
+    os.environ["TENSORBOARD_LOGGING_DIR"] = os.path.join(
+        args.output_dir, sft_cfg.get("logging_dir", "logs")
+    )
+
     # Set up training arguments from SFT config, disabling evaluation if no
     # eval_dataset
     training_args = TrainingArguments(
         output_dir=args.output_dir,
-        overwrite_output_dir=sft_cfg.get("overwrite_output_dir", True),
         num_train_epochs=sft_cfg.get("epochs", args.epochs),
         per_device_train_batch_size=sft_cfg.get(
             "per_device_train_batch_size", args.batch_size
         ),
         learning_rate=_as_float(sft_cfg.get("learning_rate", args.lr)),
-        logging_dir=os.path.join(
-            args.output_dir, sft_cfg.get("logging_dir", "logs")
-        ),
         logging_steps=sft_cfg.get("logging_steps", 50),
         save_steps=sft_cfg.get("save_steps", 500),
         save_total_limit=sft_cfg.get("save_total_limit", 2),
@@ -325,10 +331,11 @@ def main():
         eval_steps=sft_cfg.get("eval_steps", None),
         warmup_steps=sft_cfg.get("warmup_steps", 0),
         weight_decay=_as_float(sft_cfg.get("weight_decay", 0.0)),
-        fp16=sft_cfg.get("fp16", False),
+        # same rule as train_sft.py: no fp16 without a GPU
+        fp16=sft_cfg.get("fp16", False) and torch.cuda.is_available(),
         gradient_checkpointing=sft_cfg.get("gradient_checkpointing", False),
         seed=sft_cfg.get("seed", None),
-        report_to=sft_cfg.get("report_to", None),
+        report_to=sft_cfg.get("report_to") or "none",
     )
 
     # -----------------------------------------------------------------------------
@@ -388,7 +395,7 @@ def main():
         )
         # Force CPU training
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
-        training_args.no_cuda = True
+        training_args.use_cpu = True
         training_args.fp16 = False
         # Move model to CPU
         model = model.to("cpu")

@@ -306,9 +306,7 @@ def main():
     # device map
     if quantization_config_bnb is None and torch.cuda.is_available():
         # Use half-precision to save GPU memory
-        load_kwargs["torch_dtype"] = (
-            torch.float16 if fp16_config else torch.float32
-        )
+        load_kwargs["dtype"] = torch.float16 if fp16_config else torch.float32
         # Automatically map model layers to available devices
         load_kwargs["device_map"] = "auto"
     model = AutoModelForCausalLM.from_pretrained(model_name, **load_kwargs)
@@ -412,7 +410,7 @@ def main():
         fp16=actual_fp16_trainer,
         gradient_checkpointing=gradient_checkpointing,
         seed=seed or 42,
-        report_to=None,
+        report_to=config.get("report_to") or "none",
     )
 
     trainer = CpuGeneratorTrainer(

@@ -10,7 +10,7 @@ tensorboard==2.16.2
 tqdm>=4.66.3,<5
 
 # NLP & répétition espacée
-transformers>=4.46.0
+transformers>=5.0.0
 datasets>=3.0.0
 # pyarrow 26+ (dépendance de datasets) exige NumPy 2 à l'exécution, sans le déclarer :
 # plafond tant que numpy reste épinglé en 1.26
@@ -56,7 +56,7 @@ setuptools>=65.0.0
 wheel>=0.38.4
 
 # MPI for Python binding for distributed training
-mpi4py==4.0.3
+mpi4py==4.1.2
 
 # JupyterLab
 jupyterlab>=3.0

@@ -14,9 +14,9 @@
 **Objectif** : Établir l'infrastructure et le système d'intentions pré-linguistiques
 
 #### 📋 User Stories
-- [ ] **US-1.1** : En tant que développeur, je veux une architecture projet claire pour naviguer facilement
-- [ ] **US-1.2** : En tant que chercheur, je veux un MetaLIMEN fonctionnel pour définir les intentions d'apprentissage
-- [ ] **US-1.3** : En tant que système, je veux encoder des intentions conceptuelles simples sans base linguistique complexe
+- [x] **US-1.1** : En tant que développeur, je veux une architecture projet claire pour naviguer facilement
+- [x] **US-1.2** : En tant que chercheur, je veux un MetaLIMEN fonctionnel pour définir les intentions d'apprentissage
+- [x] **US-1.3** : En tant que système, je veux encoder des intentions conceptuelles simples sans base linguistique complexe
 
 #### 🎯 Tâches techniques
 ```
@@ -41,10 +41,15 @@
 ```
 
 #### ✅ Critères d'acceptation
-- [ ] MetaLIMEN définit intentions pour 4 domaines (physics, biology, economics, psychology)
-- [ ] Espace méta-intentionnel cohérent (distance cosine > 0.7 entre domaines différents)
-- [ ] Documentation MetaLIMEN complète
-- [ ] Tests unitaires passent (>90% coverage)
+- [x] MetaLIMEN définit intentions pour 4 domaines (physics, biology, economics, psychology) : `configs/meta_limen_4_domains.yaml`
+- [ ] Espace méta-intentionnel cohérent (distance cosine > 0.7 entre domaines différents) : **atteint sur 4 graines sur 5**, au pire 0,488. L'espace entraîné sur tout le corpus est à 0,743 ([mesures](docs/modules/00_meta_limen.md#mesures-du-sprint-1))
+- [x] Documentation MetaLIMEN complète : `docs/modules/00_meta_limen.md`
+- [x] Tests unitaires passent (>90% coverage) : 97 % sur `modules/` et `orchestration/`, seuil de 90 % exigé par la CI
+
+#### 📌 Reste du Sprint 1
+- [ ] Dépasser 0.7 sur toutes les graines : corpus plus large ou vecteurs GloVe préentraînés
+- [ ] Logs structurés des intentions
+- [ ] Carnet `sprint1_meta_limen.ipynb` (visualisation de l'espace) sur la configuration à quatre domaines
 
 ---
 

@@ -1,10 +1,38 @@
 # Curiosity‑Driven AI
 
-[![Python](https://img.shields.io/badge/python-3.10+-blue)](https://www.python.org/)  
+[![Python](https://img.shields.io/badge/python-3.11.5+-blue)](https://www.python.org/)  
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)  
-[![Build Status](https://img.shields.io/badge/CI-passing-brightgreen)](https://github.com/genialo555/intention1.0/actions)  
+[![CI](https://github.com/jeremienunez/intention1.0/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremienunez/intention1.0/actions/workflows/ci.yml)  
 
 > **⚠️ IMPORTANT** : L'ordre d'entraînement des modules est **critique** pour le fonctionnement du système. LIMEN doit être entraîné immédiatement après SFT car il supervise tous les autres modules. Voir [Logique et Dépendances du Pipeline](#logique-et-dépendances-du-pipeline) pour plus de détails.
+
+## État actuel
+
+Ce projet est une recherche en cours. L'architecture décrite plus bas est la cible ; voici ce qui existe dans le dépôt.
+
+| Partie | État |
+|---|---|
+| **MetaLIMEN** (Sprint 1) | Fonctionne sur CPU pour quatre domaines. Le critère de séparation est atteint sur 4 découpages du corpus sur 5 ([mesures](docs/modules/00_meta_limen.md#mesures-du-sprint-1)) |
+| **SFT** (`train_sft.py`, `train_intentional_sft.py`) | Les scripts vont au bout, vérifiés sur CPU avec un modèle minuscule. Filtrage des données selon les intentions encore grossier, aucun gain mesuré |
+| **Contrôleur et blackboard** | Règles simples sur `trust` et `complexity`, testées |
+| **FullLIMEN, ICM, RND, Transformer², MCTS, XNets, diffu-GRPO, Group Think, API, dashboards** | Conçus et documentés, pas encore codés |
+
+Le suivi par sprint est dans la [roadmap](ROADMAP.md).
+
+### Essayer en une minute, sans GPU
+
+Après l'[installation](#installation) :
+
+```bash
+# Apprendre les vecteurs de mots et l'espace méta-intentionnel
+python scripts/train_meta_limen.py \
+  --config configs/meta_limen_4_domains.yaml \
+  --conceptual_data data/conceptual_corpus \
+  --output models/meta_limen
+
+# Mesurer la séparation des domaines sur des phrases jamais vues
+python scripts/evaluate_meta_limen.py
+```
 
 ---
 
@@ -173,17 +201,17 @@ Nous nous appuyons sur les avancées : AlphaGo Zero (MCTS), Transformers, reinfo
 Notre système intègre l'architecture révolutionnaire [Group Think](https://arxiv.org/abs/2505.11107) adaptée à l'espace phylogénétique conceptuel. Cette approche transforme nos modules en agents concurrents qui :
 
 - **Collaborent au niveau token** avec shared visibility phylogénétique
-- **Réduisent la latence de 50%+** vs approche séquentielle traditionnelle
-- **Optimisent l'utilisation GPU** avec edge inference efficace
-- **Génèrent une qualité émergente supérieure** grâce à la collaboration
+- **Visent une latence réduite de 50%+** vs approche séquentielle traditionnelle
+- **Visent une meilleure utilisation du GPU** avec edge inference
+- **Visent une qualité émergente supérieure** grâce à la collaboration
 
 **Documentation complète** : [Architecture Group Think Phylogénétique](docs/architecture/group_think_integration.md)
 
-**Bénéfices révolutionnaires** :
-- ✅ **Latence réduite** : ~1-2s vs ~5-10s (pipeline séquentiel)
-- ✅ **Qualité émergente** : +30% vs agent unique
-- ✅ **Utilisation GPU** : >90% avec batch sizes faibles
-- ✅ **Architecture agent formalisée** selon standards industriels
+**Objectifs visés** (Group Think n'est pas encore codé, rien n'est mesuré) :
+- **Latence réduite** : ~1-2s vs ~5-10s (pipeline séquentiel)
+- **Qualité émergente** : +30% vs agent unique
+- **Utilisation GPU** : >90% avec batch sizes faibles
+- **Architecture agent formalisée** selon standards industriels
 
 ---
 
@@ -351,7 +379,7 @@ Il consigne chaque « état → intention → décision LIMEN → action → ré
 
 ```bash
 # Cloner le dépôt
-git clone https://github.com/genialo555/intention1.0.git
+git clone https://github.com/jeremienunez/intention1.0.git
 cd intention1.0
 
 # Environnement virtuel
@@ -360,8 +388,19 @@ source .venv/bin/activate
 
 # Installer les dépendances
 pip install -r requirements.txt
+```
+
+L'installation prend plusieurs Go : la version PyPI de PyTorch apporte les bibliothèques CUDA, même sans GPU. MetaLIMEN et les tests tournent sur CPU.
+
+Le SFT et la configuration MetaLIMEN à six domaines demandent en plus le modèle Qwen2.5-Math-7B (environ 15 Go) :
+
+```bash
+python scripts/download_base_model.py
+```
 
 ## Configuration
+
+Les fichiers `network.yaml`, `grpo_config.yaml`, `icm_config.yaml` et `rnd_config.yaml` décrits ci-dessous n'existent pas encore : ils accompagneront leurs modules.
 
 Adapt the following configuration files before each training run:
 
@@ -458,6 +497,8 @@ Adapt the following configuration files before each training run:
 
 Adaptez ces fichiers selon votre matériel et vos jeux de données.
 
+> L'entraînement SFT (1) fonctionne. Les points 2 à 8 décrivent la cible : leurs scripts et l'API n'existent pas encore.
+
 1. Entraînement SFT
 
 ```bash
@@ -529,80 +570,66 @@ python scripts/report_weekly.py
 
 ```
 intention1.0/
-│
-├── data/                    # jeux de données segmentés par phase
-├── models/
-│   ├── diffusion_base/
-│   ├── sft_finetuned/
-│   └── diffu_grpo/
-├── modules/
-│   ├── icm/
-│   ├── rnd/
-│   ├── xnet/
-│   ├── spaced_repetition/
-│   ├── continual_learning/
-│   ├── transformer_squared/
-│   └── limen/
+├── modules/meta_limen/      # MetaLIMEN : embeddings, espace, entraînement, mesures
 ├── orchestration/
-│   ├── controller.py
-│   └── mcts_transformer/
-├── ingestion/
-│   └── web/
-├── realtime/
-│   ├── server.py
-│   ├── api.py
-│   └── client_example.py
-├── visualization/
-│   └── reports/
-├── scripts/
-│   ├── train_*.py
-│   └── report_weekly.py
-├── configs/
-│   └── *.yaml
-├── docs/
-├── .cursor/rules/
-├── README.md
+│   └── controller.py        # contrôleur et blackboard
+├── scripts/                 # préparation, entraînement, mesure, inférence
+├── configs/                 # une configuration YAML par module
+├── data/
+│   ├── conceptual_corpus/   # 40 phrases pour chacun des 4 domaines
+│   ├── sft_examples/
+│   └── prompts.jsonl
+├── notebooks/               # carnets de recherche
+├── output/                  # résultats versionnés (126 Mo)
+├── docs/                    # un document par module
+├── tests/
+│   ├── unit/
+│   └── integration/         # scripts lancés en ligne de commande
+├── readme.md
 ├── ROADMAP.md
 └── requirements.txt
 ```
 
 ## Tests & Qualité
 
-- **Unitaires** : pytest tests/unit/
-- **Intégration** : pytest tests/integration/
-- **Lint** : black --check ., flake8 ., markdownlint docs/
-- **CI** : GitHub Actions exécute l'ensemble à chaque PR.
+```bash
+flake8 modules scripts tests
+pytest --cov=modules --cov=orchestration --cov-fail-under=90
+```
+
+GitHub Actions exécute ces deux commandes à chaque PR et à chaque push sur `master`. Les tests n'ont besoin ni de GPU ni de téléchargement : un modèle Qwen2 minuscule aux poids aléatoires remplace le modèle de base.
 
 ## Contribution
 
 1. Forker le dépôt & créer une branche thématique.
-2. Respecter les Cursor Rules (structure, docstrings, mise à jour README/ROADMAP).
+2. Garder la structure et les docstrings, mettre à jour README et ROADMAP.
 3. Ajouter tests unitaires pour tout nouveau code.
 4. Soumettre un Pull Request détaillant vos changements.
-
-Voir CONTRIBUTING.md pour plus de détails.
 
 ## Roadmap & Documentation
 
 - La Roadmap détaillée se trouve dans ROADMAP.md.
-- Consultez docs/network_design.md pour les schémas d'architecture et docs/api_examples.md pour les exemples d'appels.
-- Les règles d'édition sont dans .cursor/rules/.
+- La documentation de chaque module est dans [docs/](docs/README.md).
 
 ## Usage & Exemples
 
 ### 5. Pipeline recommandé
+> Les étapes 1 et 2 fonctionnent. Les suivantes décrivent la cible : leurs scripts n'existent pas encore.
+
 Assurez-vous d'avoir configuré votre GPU (voir section « Matériel & Configuration GPU »), puis suivez ces étapes :
 
 1. Data Ingestion & Pré-traitement
    ```bash
    python scripts/prepare_data.py \
-     --input data/raw_prompts.jsonl \
-     --output data/processed/
+     --raw_data_path data/prompts.jsonl \
+     --output_path data/processed/sft_prepared_data.jsonl \
+     --model_name_or_path models/base/qwen2.5-math-7b
    ```
-2. Supervised Fine-Tuning (SFT)
+2. Supervised Fine-Tuning (SFT) ; `data_pattern` dans `configs/sft_config.yaml` désigne les données
    ```bash
    python scripts/train_sft.py \
      --config configs/sft_config.yaml \
+     --model_name_or_path models/base/qwen2.5-math-7b \
      --output models/sft_finetuned/
    ```
 3. LIMEN - Initialisation du superviseur d'intentions
@@ -667,6 +694,8 @@ nvidia-smi -pm 1                 # Mode performance
 
 ### Pipeline complet d'entraînement
 
+> Les étapes 1 à 4 fonctionnent. Les étapes 5 à 13 décrivent la cible : leurs scripts et leurs configurations n'existent pas encore.
+
 Pour démarrer de zéro et couvrir toutes les phases avec l'approche phylogénétique conceptelle :
 
 1. Configuration GPU
@@ -677,28 +706,32 @@ sudo nvidia-smi --gpu-reset -i 0  # reset si bloqué
 nvidia-smi -pm 1                 # mode performance
 ```
 
-2. Pré-traitement des données conceptuelles
-```bash
-python scripts/prepare_conceptual_data.py \
-  --domains "physics,biology,economics,psychology" \
-  --output data/conceptual_corpus/
-```
-
-3. **MetaLIMEN** - Définition des intentions d'apprentissage
+2. **MetaLIMEN** - Entraînement sur le corpus conceptuel
 ```bash
 python scripts/train_meta_limen.py \
-  --config configs/meta_limen_config.yaml \
-  --domains data/conceptual_corpus/ \
-  --output models/meta_limen/
+  --config configs/meta_limen_4_domains.yaml \
+  --conceptual_data data/conceptual_corpus \
+  --output models/meta_limen
+```
+
+3. Définition des intentions d'apprentissage
+```bash
+python scripts/prepare_conceptual_data.py \
+  --config configs/meta_limen_4_domains.yaml \
+  --output_dir data/processed/intentions
 ```
 
 4. **SFT Guidé par Intentions** - Base linguistique intentionnelle
 ```bash
 python scripts/train_intentional_sft.py \
-  --config configs/sft_config.yaml \
-  --meta_limen_checkpoint models/meta_limen/latest.pt \
-  --output models/sft_finetuned/
+  --config configs/meta_limen_4_domains.yaml \
+  --sft_config configs/sft_config.yaml \
+  --prompts data/prompts.jsonl \
+  --model_name_or_path models/base/qwen2.5-math-7b \
+  --peft --lora_target_modules q_proj,v_proj \
+  --output_dir models/sft_finetuned/
 ```
+Les mots-clés des quatre domaines ne retiennent que 6 des 142 exemples de `data/prompts.jsonl` : assez pour vérifier que tout s'enchaîne, trop peu pour un vrai entraînement. Des données par domaine sont prévues au Sprint 2.
 
 5. **FullLIMEN** - Intentions sophistiquées post-SFT
 ```bash

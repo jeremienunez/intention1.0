@@ -4,11 +4,13 @@
 
 Cette documentation couvre tous les modules et composants du système Curiosity-Driven AI, une intelligence artificielle guidée par la curiosité intrinsèque avec un superviseur intentionnel (LIMEN).
 
+> **À lire d'abord** : seuls MetaLIMEN, les scripts SFT et un contrôleur à règles simples sont codés. Les autres modules sont des documents de conception, et leurs chiffres sont des objectifs, pas des mesures. L'[état actuel](../readme.md#état-actuel) est tenu à jour dans le README.
+
 ## 📚 Table des matières
 
 ### 🏗️ Architecture générale
 - [**README principal**](../readme.md) - Vue d'ensemble complète du projet
-- [**Roadmap détaillée**](../ROADMAP.md) - Planification sprint par sprint (18 sprints)
+- [**Roadmap détaillée**](../ROADMAP.md) - Planification sprint par sprint (sprint 1 en cours)
 - [**Logique du pipeline**](../readme.md#logique-et-dépendances-du-pipeline) - Ordre critique des modules
 - [**🚀 Architecture Group Think Phylogénétique**](architecture/group_think_integration.md) - **RÉVOLUTION ARCHITECTURALE**
 
@@ -54,7 +56,7 @@ Cette documentation couvre tous les modules et composants du système Curiosity-
 
 ### 🔧 Modules en développement
 
-Les modules suivants sont documentés dans la roadmap mais en cours d'implémentation :
+Les modules suivants sont prévus dans la roadmap, sans code pour l'instant :
 
 #### 06. Planning Conceptuel (MCTS + Tree-of-Thoughts)
 **Planification phylogénétique** - Exploration d'arbres conceptuels
@@ -92,15 +94,15 @@ Les modules suivants sont documentés dans la roadmap mais en cours d'implément
 **Architecture révolutionnaire** - Agents concurrents collaborant au niveau token
 - Transformation modules → agents collaboratifs phylogénétiques
 - Shared visibility phylogénétique et coordination token-level  
-- Latence réduite 50%+ avec qualité émergente +30%
+- Objectifs : latence réduite 50%+, qualité émergente +30%
 - Base scientifique : [ArXiv Group Think](https://arxiv.org/abs/2505.11107) + phylogénie conceptuelle
 - Résolution complète des gaps logiques architecturaux
 
-**⚡ Impact révolutionnaire** :
-- ✅ **Latence** : ~1-2s vs ~5-10s (pipeline séquentiel)
-- ✅ **GPU utilization** : >90% avec edge inference
-- ✅ **Qualité émergente** : +30% vs agent unique
-- ✅ **Architecture agent** : Formalisée selon standards industriels
+**Objectifs visés** (pas encore codé, rien n'est mesuré) :
+- **Latence** : ~1-2s vs ~5-10s (pipeline séquentiel)
+- **GPU utilization** : >90% avec edge inference
+- **Qualité émergente** : +30% vs agent unique
+- **Architecture agent** : Formalisée selon standards industriels
 
 ---
 
@@ -124,7 +126,7 @@ Definition   Learning     Intentions     Exploration         Integration
 
 ---
 
-## 📊 Métriques de performance révolutionnaires
+## 📊 Métriques visées
 
 ### Métriques intentionnelles
 - **Intention Coherence** : Cohérence MetaLIMEN → FullLIMEN >0.8
@@ -173,24 +175,20 @@ export LIMEN_MODEL=models/limen/latest.pt
 
 ### Suite de tests
 ```bash
-# Tests unitaires par module
-pytest tests/unit/test_sft.py
-pytest tests/unit/test_limen.py
-pytest tests/unit/test_curiosity.py
+# Tout, comme la CI
+pytest --cov=modules --cov=orchestration --cov-fail-under=90
 
-# Tests d'intégration
-pytest tests/integration/test_pipeline.py
-pytest tests/integration/test_limen_supervision.py
+# Tests unitaires : MetaLIMEN, contrôleur
+pytest tests/unit
 
-# Tests de performance
-pytest tests/performance/test_latency.py
-pytest tests/performance/test_memory.py
+# Tests d'intégration : chaque script lancé en ligne de commande, sur CPU
+pytest tests/integration
 ```
 
 ### Couverture cible
-- **Tests unitaires** : >95% coverage
+- **Tests unitaires** : 90 % au minimum, exigés par la CI (97 % mesurés)
 - **Tests d'intégration** : Tous les workflows critiques
-- **Tests de performance** : Benchmarks reproductibles
+- **Tests de performance** : à écrire
 
 ---
 
@@ -198,8 +196,8 @@ pytest tests/performance/test_memory.py
 
 ### Installation rapide
 ```bash
-git clone https://github.com/ton-org/curiosity-driven-ai.git
-cd curiosity-driven-ai
+git clone https://github.com/jeremienunez/intention1.0.git
+cd intention1.0
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -207,18 +205,26 @@ pip install -r requirements.txt
 
 ### Premier entraînement
 ```bash
-# 1. Préparer les données
-python scripts/prepare_data.py --input data/raw/ --output data/sft_examples/
+# 1. MetaLIMEN : vecteurs de mots et espace méta-intentionnel, sur CPU
+python scripts/train_meta_limen.py \
+  --config configs/meta_limen_4_domains.yaml \
+  --conceptual_data data/conceptual_corpus \
+  --output models/meta_limen
 
-# 2. SFT (base)
-python scripts/train_sft.py --config configs/sft_config.yaml
+# 2. Mesurer les critères du Sprint 1
+python scripts/evaluate_meta_limen.py
 
-# 3. LIMEN (superviseur)
-python scripts/train_limen.py --config configs/limen_config.yaml
-
-# 4. Lancer l'API
-uvicorn realtime.server:app --reload
+# 3. SFT guidé (modèle de base téléchargé, GPU conseillé)
+python scripts/download_base_model.py
+python scripts/train_intentional_sft.py \
+  --config configs/meta_limen_4_domains.yaml \
+  --prompts data/prompts.jsonl \
+  --model_name_or_path models/base/qwen2.5-math-7b \
+  --peft --lora_target_modules q_proj,v_proj \
+  --output_dir models/sft_finetuned
 ```
+
+Les mots-clés des quatre domaines ne retiennent que 6 des 142 exemples de `data/prompts.jsonl` : assez pour vérifier que tout s'enchaîne, trop peu pour un vrai entraînement. Des données par domaine sont prévues au Sprint 2.
 
 ---
 

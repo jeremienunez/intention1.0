@@ -1,0 +1,68 @@
+# MetaLIMEN, critères du Sprint 1 : quatre domaines, sans modèle de langue
+#
+#   python scripts/train_meta_limen.py --config configs/meta_limen_4_domains.yaml \
+#     --conceptual_data data/conceptual_corpus --output models/meta_limen
+#
+# configs/meta_limen_config.yaml garde les six domaines spécialisés et
+# l'embedder Qwen2.5-Math-7B.
+
+# === Architecture simple ===
+embedding_dim: 64
+meta_space_dim: 64
+simple_embedder: "word2vec"
+pretrained_embeddings: "models/meta_limen/word_vectors.txt"
+meta_space_checkpoint: "models/meta_limen/meta_limen_core.pt"
+
+# === Domaines d'intentions cibles ===
+target_domains:
+  - name: "physics"
+    description: "motion of matter, forces, energy and light"
+    priority: 0.25
+    curriculum_weight: 0.25
+    learning_objectives: ["mathematical_reasoning", "physical_intuition", "quantitative_analysis", "formula_manipulation"]
+    curriculum_priorities: {mathematics: 0.4, physics_concepts: 0.3, problem_solving: 0.3}
+    keywords: ["physics", "mathematical", "equation", "formula"]
+  - name: "biology"
+    description: "living organisms, cells, genes and evolution"
+    priority: 0.25
+    curriculum_weight: 0.25
+    learning_objectives: ["systems_thinking", "biological_processes", "life_sciences_reasoning", "classification_skills"]
+    curriculum_priorities: {biological_concepts: 0.5, systems_analysis: 0.3, classification: 0.2}
+    keywords: ["biology", "organism", "cell", "evolution"]
+  - name: "economics"
+    description: "markets, prices, trade and the allocation of scarce resources"
+    priority: 0.25
+    curriculum_weight: 0.25
+    learning_objectives: ["incentive_analysis", "market_reasoning", "quantitative_analysis", "policy_evaluation"]
+    curriculum_priorities: {economic_concepts: 0.5, quantitative_analysis: 0.3, decision_making: 0.2}
+    keywords: ["economics", "market", "price", "trade"]
+  - name: "psychology"
+    description: "mental processes, emotions, memory and human behavior"
+    priority: 0.25
+    curriculum_weight: 0.25
+    learning_objectives: ["behavior_analysis", "mental_processes", "experimental_reasoning", "bias_detection"]
+    curriculum_priorities: {psychological_concepts: 0.5, experimental_method: 0.3, social_reasoning: 0.2}
+    keywords: ["psychology", "behavior", "emotion", "memory"]
+
+# === Espace méta-intentionnel ===
+meta_intention_space:
+  separation_penalty: 0.2        # Similarité tolérée entre deux domaines
+  coherence_reward: 0.2          # Écart toléré à l'intérieur d'un domaine
+
+# === Entraînement MetaLIMEN ===
+training:
+  max_epochs: 30
+  learning_rate: 1e-3
+  batch_size: 32
+  validation_split: 0.2          # Phrases mises de côté par evaluate_meta_limen.py
+  intention_optimization:
+    separation_loss_weight: 0.3
+    coherence_loss_weight: 0.7
+    regularization_weight: 0.1
+
+# === Critères du Sprint 1 (ROADMAP.md) ===
+target_metrics:
+  domain_distance: 0.7           # Distance cosinus minimale entre deux domaines
+
+# === Reproductibilité ===
+seed: 42

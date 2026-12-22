@@ -3,32 +3,70 @@
 MetaLIMEN module: defines pre-linguistic learning intentions.
 """
 
+from typing import Any, Dict, List, Optional
+
+import torch
 import yaml
-from typing import List, Dict, Any
+
+from modules.meta_limen.core import MetaLimenCore
 from modules.meta_limen.embedder import DeepSeekEmbedder
+from modules.meta_limen.word2vec import load_word_vectors, tokenize
 
 
 class SimpleWordEmbedder:
-    """Dummy embedder: returns zero-vector of specified dimension."""
+    """Embeds a text as the mean of its word vectors (Word2Vec, GloVe)."""
 
-    def __init__(self, dim: int = 64):
-        self.dim = dim
+    def __init__(self, vectors: Dict[str, List[float]]):
+        self.vectors = vectors
+        self.dim = len(next(iter(vectors.values())))
 
     def embed(self, text: str) -> List[float]:
-        return [0.0] * self.dim
+        """Zero vector when the text holds no known word."""
+        known = [self.vectors[w] for w in tokenize(text) if w in self.vectors]
+        if not known:
+            return [0.0] * self.dim
+        return torch.tensor(known).mean(dim=0).tolist()
 
 
 class MetaIntentionSpace:
     """
-    Meta-intention space: assigns vector position with coherence and separation
-    logic.
+    Meta-intention space: gives each embedding a unit position.
+
+    With a trained MetaLimenCore, domains are gathered and separated as its
+    loss asks. Without one, the space is a fixed random projection
+    (`initialization: random_normal`): it keeps the similarities of the
+    embeddings more or less as they are, and separates nothing by itself.
     """
 
-    def __init__(self, dim: int = 64):
+    def __init__(
+        self,
+        dim: int = 64,
+        input_dim: int = 64,
+        core: Optional[MetaLimenCore] = None,
+        seed: int = 42,
+    ):
         self.dim = dim
+        self.core = core
+        generator = torch.Generator().manual_seed(seed)
+        self.projection = torch.randn(input_dim, dim, generator=generator)
+
+    @classmethod
+    def load(cls, checkpoint: str) -> "MetaIntentionSpace":
+        """Read a space trained by scripts/train_meta_limen.py."""
+        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        input_dim = state["encoder.0.weight"].shape[1]
+        dim = state["encoder.2.weight"].shape[0]
+        core = MetaLimenCore(input_dim=input_dim, meta_dim=dim)
+        core.load_state_dict(state)
+        return cls(dim=dim, input_dim=input_dim, core=core.eval())
 
     def locate(self, embedding: List[float]) -> List[float]:
-        return [0.0] * self.dim
+        x = torch.tensor(embedding, dtype=torch.float)
+        with torch.no_grad():
+            position = (
+                self.core(x) if self.core is not None else x @ self.projection
+            )
+        return torch.nn.functional.normalize(position, dim=0).tolist()
 
     def map_domain_to_intention(self, embedding: List[float]) -> List[float]:
         return self.locate(embedding)
@@ -39,8 +77,6 @@ class DomainIntentionMapper:
 
     def map(self, domain_vector: List[float]) -> List[float]:
         """Normalize the domain vector to unit length."""
-        import torch
-
         v = torch.tensor(domain_vector, dtype=torch.float)
         v = torch.nn.functional.normalize(v, p=2, dim=0)
         return v.tolist()
@@ -54,9 +90,12 @@ class SimpleCurriculumGenerator:
 
     def create_data_filter_criteria(self, intention: Dict) -> Dict:
         """Generate simple data filtering criteria from an intention."""
-        # Use keywords from description and learning objectives
+        # Use keywords from the config, or every word of the description
         criteria = {
-            "keywords": intention.get("description", "").split(),
+            "keywords": (
+                intention.get("keywords")
+                or intention.get("description", "").split()
+            ),
             "objectives": intention.get("learning_objectives", []),
             # placeholder complexity based on number of objectives
             "complexity_level": (
@@ -85,24 +124,47 @@ class SimpleCurriculumGenerator:
         return stages
 
 
+def build_embedder(config: Dict[str, Any]):
+    """Choose the embedder of the config: word2vec (or glove) or deepseek."""
+    embed_type = str(config.get("simple_embedder", "word2vec")).lower()
+    path = config.get("pretrained_embeddings")
+    if embed_type == "deepseek":
+        return DeepSeekEmbedder(path)
+    if not path:
+        raise ValueError(
+            f"simple_embedder: {embed_type} needs word vectors in"
+            " `pretrained_embeddings`; scripts/train_meta_limen.py"
+            " --conceptual_data writes some"
+        )
+    return SimpleWordEmbedder(load_word_vectors(path))
+
+
 class MetaLIMEN:
     """MetaLIMEN for defining learning intentions from config."""
 
-    def __init__(self, config_path: str):
-        with open(config_path, "r") as f:
+    def __init__(
+        self,
+        config_path: str,
+        embedder: Any = None,
+        space: Optional[MetaIntentionSpace] = None,
+    ):
+        """
+        Args:
+            config_path: MetaLIMEN YAML config.
+            embedder: replaces the embedder named by the config.
+            space: replaces the space named by the config.
+        """
+        with open(config_path, "r", encoding="utf-8") as f:
             self.config = yaml.safe_load(f)
-        emb_dim = self.config.get("embedding_dim", 64)
-        space_dim = self.config.get("meta_space_dim", 64)
-        # choose embedder: word2vec or deepseek
-        embed_type = str(
-            self.config.get("simple_embedder", "word2vec")
-        ).lower()
-        if embed_type == "deepseek":
-            model_path = self.config.get("pretrained_embeddings")
-            self.simple_embedder = DeepSeekEmbedder(model_path)
-        else:
-            self.simple_embedder = SimpleWordEmbedder(dim=emb_dim)
-        self.meta_intention_space = MetaIntentionSpace(dim=space_dim)
+        self.simple_embedder = embedder or build_embedder(self.config)
+        checkpoint = self.config.get("meta_space_checkpoint")
+        if space is None and checkpoint:
+            space = MetaIntentionSpace.load(checkpoint)
+        self.meta_intention_space = space or MetaIntentionSpace(
+            dim=self.config.get("meta_space_dim", 64),
+            input_dim=self.simple_embedder.dim,
+            seed=self.config.get("seed", 42),
+        )
         self.domain_mapper = DomainIntentionMapper()
         self.curriculum_generator = SimpleCurriculumGenerator()
 
@@ -113,12 +175,13 @@ class MetaLIMEN:
         return dom_config.get("curriculum_weight", 0.0)
 
     def extract_learning_objectives(self, description: str) -> List[str]:
+        """Words of the description, for want of stated objectives."""
         return description.split()
 
     def calculate_curriculum_priorities(
         self, dom_config: Dict
     ) -> Dict[str, float]:
-        return {
+        return dom_config.get("curriculum_priorities") or {
             dom_config.get("name"): dom_config.get("curriculum_weight", 0.0)
         }
 
@@ -127,6 +190,11 @@ class MetaLIMEN:
         for dom in self.config.get("target_domains", []):
             desc = dom.get("description", "")
             embedding = self.simple_embedder.embed(desc)
+            if not any(embedding):
+                raise ValueError(
+                    f"{dom.get('name')}: the embedder knows no word of"
+                    f" '{desc}'"
+                )
             domain_vector = self.domain_mapper.map(embedding)
             meta_pos = self.meta_intention_space.map_domain_to_intention(
                 domain_vector
@@ -138,7 +206,11 @@ class MetaLIMEN:
                 "meta_position": meta_pos,
                 "learning_priority": self.calculate_priority(dom),
                 "curriculum_weight": self.calculate_curriculum_weight(dom),
-                "learning_objectives": self.extract_learning_objectives(desc),
+                "learning_objectives": (
+                    dom.get("learning_objectives")
+                    or self.extract_learning_objectives(desc)
+                ),
+                "keywords": dom.get("keywords") or desc.split(),
                 "curriculum_priorities": self.calculate_curriculum_priorities(
                     dom
                 ),

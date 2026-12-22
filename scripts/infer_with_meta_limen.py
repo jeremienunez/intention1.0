@@ -1,8 +1,20 @@
 #!/usr/bin/env python3
-import yaml
-from modules.meta_limen.meta_limen import MetaLIMEN
-from transformers import pipeline
+"""
+Ask one question to the base model, prefixed with a MetaLIMEN intention.
+"""
+
+import sys
+from pathlib import Path
+
 import torch
+from transformers import pipeline
+
+# ensure project root on PYTHONPATH
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from modules.meta_limen.meta_limen import MetaLIMEN
+
 
 def main():
     # Load MetaLIMEN config and define learning intentions
@@ -14,18 +26,22 @@ def main():
     # Prompt user for a question
     user_prompt = input("Question> ")
     # Enrich prompt with intention description
-    enriched_prompt = f"Intention d'apprentissage: {intent['description']}\nQuestion: {user_prompt}"
+    enriched_prompt = (
+        f"Intention d'apprentissage: {intent['description']}\nQuestion:"
+        f" {user_prompt}"
+    )
     # Initialize text-generation pipeline
     pipe = pipeline(
         "text-generation",
         model="models/base/qwen2.5-math-7b",
         trust_remote_code=True,
         device_map="auto",
-        torch_dtype=torch.float16
+        torch_dtype=torch.float16,
     )
     # Generate and print output
     result = pipe(enriched_prompt, max_new_tokens=128, temperature=0.2)
     print(result[0]["generated_text"])
 
+
 if __name__ == "__main__":
-    main() 
+    main()

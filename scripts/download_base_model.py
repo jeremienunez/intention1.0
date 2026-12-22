@@ -2,6 +2,7 @@
 """
 Script to download the DeepSeek r1 Qwen 12B model as our base model.
 """
+
 import os
 from huggingface_hub import snapshot_download
 
@@ -16,10 +17,10 @@ def main():
         repo_id=MODEL_ID,
         local_dir=OUTPUT_DIR,
         local_dir_use_symlinks=False,
-        use_auth_token=True  # ensures access if needed
+        use_auth_token=True,  # ensures access if needed
     )
     print(f"Base model downloaded to {OUTPUT_DIR}")
 
 
 if __name__ == "__main__":
-    main() 
+    main()

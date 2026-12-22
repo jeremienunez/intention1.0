@@ -1,20 +1,5 @@
-import pytest
 import yaml
-from pathlib import Path
 from modules.meta_limen.meta_limen import MetaLIMEN
-
-
-@pytest.fixture
-def config_file():
-    """
-    Return the real default YAML config for MetaLIMEN.
-    """
-    # Use the project's default config with real domains
-    return str(
-        Path(__file__).resolve().parents[2]
-        / "configs"
-        / "meta_limen_config.yaml"
-    )
 
 
 def test_define_learning_intentions(config_file):

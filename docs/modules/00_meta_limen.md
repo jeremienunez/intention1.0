@@ -81,7 +81,7 @@ Quelques secondes sur CPU. Le dossier reçoit `word_vectors.txt`, `meta_limen_co
 ```bash
 python scripts/prepare_conceptual_data.py \
   --config configs/meta_limen_4_domains.yaml \
-  --output_dir output/intentions
+  --output_dir data/processed/intentions
 ```
 `concepts.jsonl` contient une intention par ligne. Depuis Python :
 
@@ -95,7 +95,7 @@ curriculum = limen.generate_sft_curriculum(intentions)
 
 ### 4. Mesure des critères
 ```bash
-python scripts/evaluate_meta_limen.py --output output/meta_limen_criteria.json
+python scripts/evaluate_meta_limen.py --output models/meta_limen/criteria.json
 ```
 
 ## Mesures du Sprint 1
